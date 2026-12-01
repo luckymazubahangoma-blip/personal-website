@@ -34,7 +34,7 @@ a { color: inherit; }
 }
 .brand span { white-space: nowrap; }
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font-family: "Space Grotesk", sans-serif; font-weight: 600; letter-spacing: -0.01em; }
-.brand img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; object-position: 50% 20%; filter: grayscale(1) contrast(1.05); border: 1px solid var(--line); }
+.brand .avatar { flex: none; width: 40px; height: 40px; border: 1px solid var(--line); }
 .nav nav { display: flex; align-items: center; gap: clamp(14px, 3vw, 32px); font-size: 0.95rem; }
 .nav nav a { text-decoration: none; color: var(--grey); transition: color .2s; }
 .nav nav a:hover { color: var(--white); }
@@ -70,12 +70,12 @@ a { color: inherit; }
           mask-image: radial-gradient(ellipse 90% 80% at 60% 50%, #000 30%, transparent 100%);
 }
 .sheen {
-  position: absolute; inset: 0;
-  background: linear-gradient(115deg, transparent 32%, rgba(255,255,255,.06) 47%, rgba(255,255,255,.02) 53%, transparent 66%);
-  background-size: 260% 100%;
+  position: absolute; top: 0; bottom: 0; left: -100%; width: 300%;
+  background: linear-gradient(115deg, transparent 38%, rgba(255,255,255,.06) 49%, rgba(255,255,255,.02) 54%, transparent 64%);
   animation: sheen 16s ease-in-out infinite alternate;
+  will-change: transform;
 }
-@keyframes sheen { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+@keyframes sheen { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(33.33%, 0, 0); } }
 
 /* drifting strips of light */
 .strip {
@@ -99,9 +99,11 @@ a { color: inherit; }
 }
 
 #pixels { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: -2; }
-/* one queen, fixed to the screen, moved by scroll (see hero.js) */
+/* one queen, fixed to the screen; hero.js glides it between three resting spots */
 #queen { position: fixed; top: 0; left: 0; z-index: 1; display: block; transform-origin: 0 0; will-change: transform; pointer-events: none; opacity: 0; transition: opacity 1.2s ease; }
 #queen.ready { opacity: 1; }
+#queen.glide { transition: opacity 1.2s ease, transform .95s cubic-bezier(.45, 0, .2, 1); }
+.lite #queen.glide { transition: opacity 1.2s ease, transform .75s cubic-bezier(.45, 0, .2, 1); }
 
 /* ---------- Copy ---------- */
 .hero-copy { position: relative; z-index: 2; max-width: 620px; }
@@ -143,14 +145,27 @@ h1 {
 .footer-top { max-width: 760px; margin: 0 auto; padding: 0 var(--pad); }
 .footer-top h2 { margin: 0 0 26px; font-family: "Space Grotesk", sans-serif; font-weight: 700; font-size: clamp(1.9rem, 4.6vw, 3.4rem); line-height: 1.08; letter-spacing: -0.03em; }
 .footer-top .actions { justify-content: center; }
-.board { margin-top: clamp(80px, 12vw, 120px); }
-.board img {
-  display: block; width: min(100%, 900px); height: auto; margin: 0 auto;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
-          mask-image: linear-gradient(90deg, transparent, #000 9%, #000 91%, transparent);
+.shelf {
+  position: relative; width: min(88%, 760px); height: 76px;
+  margin: calc(clamp(190px, 28vh, 330px) + 28px) auto 0;
+}
+.shelf::before {                      /* top surface the queen stands on */
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 22px; border-radius: 12px 12px 0 0;
+  background: radial-gradient(ellipse 40% 100% at 50% 0, rgba(255,255,255,.16), transparent 70%), linear-gradient(#2b2b2e, #141416);
+  box-shadow: 0 -1px 0 rgba(255,255,255,.3), 0 0 46px rgba(255,255,255,.07);
+}
+.shelf::after {                       /* glossy front face */
+  content: ""; position: absolute; inset: 22px 0 0 0; border-radius: 0 0 10px 10px;
+  background: linear-gradient(#0e0e0f, #040404);
+  border-top: 1px solid rgba(255,255,255,.06);
 }
 .credit { display: block; padding: 18px var(--pad); color: #6f6f75; font-size: .75rem; text-align: center; }
 .credit a { color: var(--grey); }
+
+/* ---------- Lite mode (set by hero.js on weaker phones) ---------- */
+.lite .s2, .lite .s4, .lite .s5 { display: none; }
+.lite .strip { box-shadow: none; }
+.lite .sheen { animation: none; }
 
 /* ---------- Mobile ---------- */
 @media (max-width: 480px) {
@@ -171,4 +186,5 @@ h1 {
   html { scroll-behavior: auto; }
   .strip { animation: none; opacity: .25; transform: translate3d(30vw, 0, 0) rotate(-14deg); }
   .sheen, .scroll-cue i { animation: none; }
+  #queen.glide { transition: opacity 1.2s ease; }
 }

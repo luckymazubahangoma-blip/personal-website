@@ -30,3 +30,7 @@
 .about.js-pin .deck { height: clamp(330px, 48vh, 430px); display: block; flex: none; }
 .about.js-pin .card { position: absolute; inset: 0; overflow: hidden; will-change: transform, opacity; }
 @media (max-width: 480px) { .about.js-pin .deck { height: clamp(380px, 56vh, 470px); } }
+
+/* portrait on the first card */
+.card .me { position: absolute; top: clamp(18px, 3.4vw, 28px); right: clamp(18px, 3.4vw, 28px); width: 72px; height: 72px; border: 1px solid var(--line); }
+@media (max-width: 480px) { .card .me { width: 60px; height: 60px; } }
