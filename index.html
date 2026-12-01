@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/photo.css">
   <link rel="stylesheet" href="css/about.css">
   <script type="importmap">
   {
@@ -24,7 +25,7 @@
 
   <header class="nav">
     <a class="brand" href="#top" aria-label="Lucky Hangoma, home">
-      <img src="assets/lucky_hangoma.png" alt="" width="40" height="40">
+      <span class="avatar" aria-hidden="true"></span>
       <span>Lucky Hangoma</span>
     </a>
     <nav aria-label="Main">
@@ -74,6 +75,7 @@
 
       <div class="deck">
         <article class="card">
+          <span class="me" role="img" aria-label="Lucky Hangoma"></span>
           <span class="num">01</span>
           <h3>Who I am</h3>
           <p>I&rsquo;m Lucky Hangoma, a freelance web developer from Zambia. I build websites with HTML, CSS and JavaScript, use AI to move faster, and <span class="hl">check every line myself</span> before it ships.</p>
@@ -118,7 +120,7 @@
         <a class="btn btn-ghost" href="#">LinkedIn</a>
       </div>
     </div>
-    <div class="board"><img src="assets/footer-board.png" alt="" width="944" height="440"></div>
+    <div class="shelf" aria-hidden="true"></div>
     <small class="credit">3D model &ldquo;Chess Piece Queen&rdquo; by
       <a href="https://sketchfab.com/3d-models/chess-piece-queen-e1bd054f088e4c928740c4989a4a3a41" target="_blank" rel="noopener">Amine Hosseini</a>
       on Sketchfab, licensed
