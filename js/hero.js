@@ -4,7 +4,6 @@
 
 const hero = document.querySelector('.hero');
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-let running = true;
 
 /* Shared pointer aim (-1..1 from hero centre), used by the queen */
 const aim = { x: 0, y: 0 };
@@ -132,9 +131,14 @@ function drawPixels(dt) {
 
 /* =========================================================
    2. SPOTLIT QUEEN (Three.js, loaded after the pixels)
+   One queen lives in a fixed canvas. Scrolling moves it from the hero
+   down to the footer board, spinning on the way, and it lands there
+   when you reach the bottom of the page.
    ========================================================= */
 const queenCanvas = document.getElementById('queen');
+const boardImg = document.querySelector('.board img');
 let renderQueen = null;        // set once the model is ready
+let relayout = () => {};
 
 async function initQueen() {
   try {
@@ -143,6 +147,9 @@ async function initQueen() {
     const { RoomEnvironment } = await import('three/addons/environments/RoomEnvironment.js');
 
     const isMobile = () => window.innerWidth < 760;
+    const HEIGHT = 2.8;          // queen height in scene units
+    const FILL = 0.86;           // share of the canvas height the queen fills
+
     const renderer = new THREE.WebGLRenderer({ canvas: queenCanvas, alpha: true, antialias: true });
     renderer.setClearColor(0x000000, 0);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -151,7 +158,6 @@ async function initQueen() {
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
 
     /* Lights: one hard spotlight from the upper right, a white rim from behind */
@@ -167,11 +173,12 @@ async function initQueen() {
 
     /* Soft pool of light on the "floor" under the queen */
     const gc = document.createElement('canvas'); gc.width = gc.height = 256;
-    const g = gc.getContext('2d').createRadialGradient(128, 128, 0, 128, 128, 128);
+    const gctx = gc.getContext('2d');
+    const g = gctx.createRadialGradient(128, 128, 0, 128, 128, 128);
     g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(0.45, 'rgba(255,255,255,0.14)'); g.addColorStop(1, 'rgba(255,255,255,0)');
-    gc.getContext('2d').fillStyle = g; gc.getContext('2d').fillRect(0, 0, 256, 256);
+    gctx.fillStyle = g; gctx.fillRect(0, 0, 256, 256);
     const pool = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.6, 4.6),
+      new THREE.PlaneGeometry(3.6, 3.6),
       new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, depthWrite: false })
     );
     pool.rotation.x = -Math.PI / 2;
@@ -181,7 +188,6 @@ async function initQueen() {
     /* Load the model, normalise size / orientation, apply glossy black */
     const gltf = await new GLTFLoader().loadAsync('assets/chess_piece_queen.glb');
     const model = gltf.scene;
-
     let box = new THREE.Box3().setFromObject(model);
     let size = box.getSize(new THREE.Vector3());
     if (size.z > size.y && size.z >= size.x) {            // exported lying down: stand it up
@@ -190,9 +196,7 @@ async function initQueen() {
       box = new THREE.Box3().setFromObject(model);
       size = box.getSize(new THREE.Vector3());
     }
-    const HEIGHT = 2.8;
-    const s = HEIGHT / size.y;
-    model.scale.setScalar(s);
+    model.scale.setScalar(HEIGHT / size.y);
     model.updateMatrixWorld(true);
     box = new THREE.Box3().setFromObject(model);
     const c = box.getCenter(new THREE.Vector3());
@@ -202,42 +206,76 @@ async function initQueen() {
       color: 0x070707, metalness: 0.15, roughness: 0.22,
       clearcoat: 1, clearcoatRoughness: 0.06, envMap: envTex, envMapIntensity: 0.55
     });
-    model.traverse((o) => { if (o.isMesh) { o.material = mat; } });
+    model.traverse((o) => { if (o.isMesh) o.material = mat; });
     group.add(model);
     spot.target.position.set(0, HEIGHT * 0.5, 0);
-    pool.position.set(0, 0.01, 0);
 
-    /* Sizing: queen sits right of centre on desktop, upper-centre on phones */
-    function resize() {
-      const w = hero.clientWidth, h = hero.clientHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, isMobile() ? 1.5 : 2);
-      renderer.setPixelRatio(dpr);
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      const mobile = isMobile();
-      const fill = mobile ? 0.40 : 0.70;                   // share of hero height the queen takes
-      const dist = HEIGHT / (fill * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    /* ---- Layout: where the queen stands at the top and at the footer ---- */
+    let qw = 0, qh = 0, baseY = 0, queenPx = 1;
+    let heroX = 0, heroY = 0, footX = 0, footY = 0, footS = 1, maxScroll = 0;
+
+    function layout() {
+      const vw = window.innerWidth, vh = window.innerHeight, mobile = isMobile();
+      qh = Math.round(mobile ? vh * 0.46 : Math.min(vh * 0.8, 760));
+      qw = Math.round(qh * 1.3);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2));
+      renderer.setSize(qw, qh, false);
+      queenCanvas.style.width = qw + 'px';
+      queenCanvas.style.height = qh + 'px';
+
+      camera.aspect = qw / qh;
+      const dist = HEIGHT / (FILL * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
       camera.position.set(0, HEIGHT * 0.55 + 0.6, dist);
       camera.lookAt(0, HEIGHT * 0.5, 0);
-      const cx = mobile ? 0.5 : 0.70, cy = mobile ? 0.30 : 0.52;
-      camera.setViewOffset(w, h, w * (0.5 - cx), h * (0.5 - cy), w, h);
       camera.updateProjectionMatrix();
-    }
-    resize();
-    window.addEventListener('resize', resize);
+      camera.updateMatrixWorld(true);
 
-    let yaw = 0.5, pitch = 0, t = 0;
+      // where the queen's base and crown land inside the canvas, in pixels
+      const b = new THREE.Vector3(0, 0, 0).project(camera);
+      const t = new THREE.Vector3(0, HEIGHT, 0).project(camera);
+      baseY = (1 - b.y) / 2 * qh;
+      queenPx = Math.max(1, ((1 - t.y) / 2 * qh - baseY) * -1);
+
+      // hero pose: right of centre on desktop, upper-centre on phones
+      const cx = mobile ? 0.5 : 0.70, cy = mobile ? 0.30 : 0.52;
+      heroX = cx * vw;
+      heroY = cy * vh - qh / 2 + baseY;
+
+      // footer pose: standing on the board image, measured at the bottom of the page
+      maxScroll = Math.max(0, document.documentElement.scrollHeight - vh);
+      const r = boardImg.getBoundingClientRect();
+      if (r.height > 0) {
+        footX = r.left + r.width / 2;
+        footY = r.top + window.scrollY + r.height * 0.57 - maxScroll;
+        footS = (r.height * 0.72) / queenPx;
+      } else { footX = heroX; footY = heroY; footS = 1; }
+    }
+    relayout = layout;
+    layout();
+
+    /* ---- Per-frame: follow the scroll, spin, light ---- */
+    let sm = 0, autoYaw = 0, yaw = 0.5, pitch = 0;
     const lightBase = new THREE.Vector3(4.5, 7, 5);
+    const TAU = Math.PI * 2;
+
     renderQueen = (dt) => {
-      t += dt;
-      const auto = reduceMotion ? 0 : t * 0.18;
-      const targetYaw = 0.5 + auto + aim.x * 0.45;
-      const targetPitch = aim.y * 0.06;
+      const raw = maxScroll > 0 ? clamp(window.scrollY / maxScroll, 0, 1) : 0;
+      sm += (raw - sm) * Math.min(1, dt * 7);
+      const e = sm * sm * (3 - 2 * sm);
+
+      const s = 1 + (footS - 1) * e;
+      const X = (heroX + (footX - heroX) * e) - s * qw / 2;
+      const Y = (heroY + (footY - heroY) * e) - s * baseY;
+      queenCanvas.style.transform = 'translate3d(' + X.toFixed(1) + 'px,' + Y.toFixed(1) + 'px,0) scale(' + s.toFixed(4) + ')';
+
+      if (!reduceMotion) autoYaw += dt * 0.18 * (1 - e);
+      if (e > 0.9) autoYaw += (Math.round(autoYaw / TAU) * TAU - autoYaw) * Math.min(1, dt * 2);   // settle facing front
+      const targetYaw = 0.5 + autoYaw + aim.x * 0.45 * (1 - e) + (reduceMotion ? 0 : e * TAU);
       yaw += (targetYaw - yaw) * Math.min(1, dt * 3);
-      pitch += (targetPitch - pitch) * Math.min(1, dt * 3);
+      pitch += (aim.y * 0.06 * (1 - e) - pitch) * Math.min(1, dt * 3);
       group.rotation.y = yaw;
       group.rotation.x = pitch;
-      spot.position.set(lightBase.x + aim.x * 1.6, lightBase.y - aim.y * 0.8, lightBase.z);
+      spot.position.set(lightBase.x + aim.x * 1.6 * (1 - e), lightBase.y - aim.y * 0.8 * (1 - e), lightBase.z);
       renderer.render(scene, camera);
     };
     renderQueen(0);
@@ -251,23 +289,28 @@ async function initQueen() {
    3. LOOP + HOUSEKEEPING
    ========================================================= */
 let prev = performance.now();
+let heroVisible = true;
 function frame(now) {
   const dt = Math.min((now - prev) / 1000, 0.05);
   prev = now;
-  if (running && !document.hidden) {
-    drawPixels(dt);
+  if (!document.hidden) {
+    if (heroVisible) drawPixels(dt);
     if (renderQueen) renderQueen(dt);
   }
   requestAnimationFrame(frame);
 }
 
-new IntersectionObserver(([entry]) => { running = entry.isIntersecting; }).observe(hero);
+new IntersectionObserver(([entry]) => { heroVisible = entry.isIntersecting; }).observe(hero);
 
 let resizeTimer;
-window.addEventListener('resize', () => {
+function onResize() {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(sizePixels, 150);
-});
+  resizeTimer = setTimeout(() => { sizePixels(); relayout(); }, 150);
+}
+window.addEventListener('resize', onResize);
+window.addEventListener('load', () => relayout());
+if (boardImg) boardImg.addEventListener('load', () => relayout());
+if ('ResizeObserver' in window) new ResizeObserver(() => relayout()).observe(document.body);
 
 sizePixels();
 requestAnimationFrame(frame);
